@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Organigrama Detective Board (49 roles)</title>
+  <link rel="icon" type="image/png" href="Camara.png">
+  <style>
+    :root{
+      --bg:#6b4b35;
+      --bg2:#5a3f2c;
+      --paper:#f4ecd8;
+      --paper2:#efe3c6;
+      --ink:#1f2937;
+      --muted:#6b7280;
+      --string:#b91c1c;
+      --shadow: 0 10px 24px rgba(0,0,0,.35);
+      --cardShadow: 0 10px 18px rgba(0,0,0,.25);
+      --panelBg:#0f172a;
+      --panelBorder:rgba(255,255,255,.10);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color: var(--ink);
+      background: #0b0f14;
+      overflow:hidden;
+    }
+
+    .app{ height:100vh; position:relative; }
+
+    .board-viewport{
+      position:relative;
+      width:100%;
+      height:100%;
+      overflow:hidden;
+      background:
+        radial-gradient(1000px 600px at 30% 10%, rgba(255,255,255,.08), transparent 60%),
+        linear-gradient(135deg, rgba(255,255,255,.06), transparent 30%),
+        linear-gradient(0deg, var(--bg), var(--bg2));
+      cursor: grab;
+    }
+    .board-viewport:active{ cursor: grabbing; }
+
+    .board-viewport:before{
+      content:"";
+      position:absolute;
+      inset:0;
+      background-image:
+        radial-gradient(circle at 20% 30%, rgba(0,0,0,.08) 0 2px, transparent 3px),
+        radial-gradient(circle at 60% 50%, rgba(0,0,0,.06) 0 2px, transparent 3px),
+        radial-gradient(circle at 80% 20%, rgba(0,0,0,.05) 0 2px, transparent 3px);
+      background-size:160px 160px;
+      opacity:.55;
+      pointer-events:none;
+    }
+
+    .hud{
+      position:absolute;
+      top:14px; left:14px;
+      display:flex; flex-wrap:wrap;
+      gap:10px; align-items:center;
+      z-index:70;
+      background: rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.14);
+      padding:10px 12px;
+      border-radius:14px;
+      backdrop-filter: blur(6px);
+      color: rgba(255,255,255,.92);
+      box-shadow: var(--shadow);
+      max-width: calc(100% - 28px);
+    }
+    .hud .btn{
+      cursor:pointer; user-select:none;
+      font-weight:600; font-size:12px;
+      padding:6px 10px;
+      border-radius:10px;
+      border:1px solid rgba(255,255,255,.18);
+      background: rgba(255,255,255,.10);
+      color:#fff;
+    }
+    .hud .btn:hover{ background: rgba(255,255,255,.16); }
+    .hud .sep{ width:1px; height:18px; background: rgba(255,255,255,.18); margin:0 2px; }
+    .hud input{
+      width:220px;
+      padding:6px 10px;
+      border-radius:10px;
+      border:1px solid rgba(255,255,255,.18);
+      background: rgba(0,0,0,.18);
+      color:#fff;
+      outline:none;
+    }
+    .hud input::placeholder{ color: rgba(255,255,255,.65); }
+
+    .world{ position:absolute; inset:0; transform-origin:0 0; will-change:transform; }
+    .canvas{ position:absolute; left:0; top:0; width:3600px; height:2600px; }
+    svg.lines{
+      position:absolute; inset:0;
+      overflow:visible;
+      pointer-events:none;
+      filter: drop-shadow(0 2px 2px rgba(0,0,0,.35));
+    }
+
+    .card{
+      position:absolute;
+      width:230px;
+      padding:14px 14px 12px;
+      background: linear-gradient(180deg, var(--paper), var(--paper2));
+      border:1px solid rgba(0,0,0,.12);
+      border-radius:14px;
+      box-shadow: var(--cardShadow);
+      transform: rotate(var(--rot, 0deg));
+      cursor:pointer;
+      user-select:none;
+      transition: box-shadow .15s ease, transform .15s ease;
+      z-index:2;
+    }
+    .card:hover{ outline:2px solid rgba(255,255,255,.18); }
+    .card.active{
+      outline:3px solid rgba(255,255,255,.22);
+      box-shadow: 0 16px 28px rgba(0,0,0,.35);
+      z-index:6;
+    }
+    .card.dragging{
+      z-index:20;
+      box-shadow: 0 18px 32px rgba(0,0,0,.42);
+      transition:none;
+    }
+    .card .title{
+      font-weight:800;
+      font-size:14px;
+      letter-spacing:.2px;
+      margin:0;
+    }
+    .card .meta{
+      margin-top:6px;
+      font-size:12px;
+      color: var(--muted);
+    }
+
+    .pin{
+      position:absolute;
+      top:-10px; left:50%;
+      transform: translateX(-50%);
+      width:12px; height:12px;
+      border-radius:50%;
+      background: var(--pinColor, #c0262d);
+      box-shadow: 0 4px 0 rgba(0,0,0,.20);
+      border:1px solid rgba(255,255,255,.25);
+    }
+    .pin:after{
+      content:"";
+      position:absolute; left:50%; top:100%;
+      transform: translateX(-50%);
+      width:2px; height:10px;
+      background: rgba(0,0,0,.35);
+      border-radius:2px;
+    }
+
+    /* Panel derecha (solo aparece al seleccionar) */
+    .panel{
+      position:absolute;
+      top:18px;
+      right:18px;
+      width:360px;
+      max-width: calc(100% - 36px);
+      background: var(--panelBg);
+      border:1px solid var(--panelBorder);
+      padding:16px;
+      color:#e5e7eb;
+      border-radius:18px;
+      box-shadow: var(--shadow);
+      display:none;
+      flex-direction:column;
+      gap:12px;
+      z-index:80;
+    }
+    .panel.show{ display:flex; }
+    .panel h2{ margin:0; font-size:18px; letter-spacing:.2px; }
+    .panel p{ margin:0; color:#cbd5e1; line-height:1.45; font-size:14px; }
+    .imgbox{
+      margin-top:6px;
+      border-radius:14px;
+      border:1px dashed rgba(148,163,184,.35);
+      background: rgba(255,255,255,.04);
+      min-height:170px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      overflow:hidden;
+      color: rgba(203,213,225,.7);
+      font-size:13px;
+    }
+    .imgbox img{ width:100%; height:100%; object-fit:cover; display:block; }
+
+    /* Legend: barra compacta abajo */
+    .legendbar{
+      position:absolute;
+      left:18px;
+      bottom:18px;
+      z-index:80;
+      width: 320px;
+      max-width: calc(100% - 36px);
+      border-radius:18px;
+      overflow:hidden;
+      box-shadow: var(--shadow);
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(26, 28, 58, 0.92);
+      backdrop-filter: blur(8px);
+      user-select:none;
+    }
+    .legendbar .head{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:14px 16px;
+      cursor:pointer;
+    }
+    .legendbar .head .title{
+      font-size:13px;
+      font-weight:900;
+      letter-spacing:1px;
+      color:#facc15;
+      text-transform:uppercase;
+    }
+    .legendbar .head .chev{
+      color: rgba(255,255,255,.8);
+      font-weight:800;
+      font-size:14px;
+      transform: rotate(0deg);
+      transition: transform .15s ease;
+    }
+    .legendbar.open .head .chev{ transform: rotate(180deg); }
+
+    .legendbar .body{
+      display:none;
+      padding: 10px 16px 14px;
+      border-top:1px solid rgba(255,255,255,.12);
+    }
+    .legendbar.open .body{ display:block; }
+
+    .legend-list{
+      display:grid;
+      gap:10px;
+    }
+    .legend-item{
+      display:flex;
+      align-items:center;
+      gap:12px;
+      font-size:14px;
+      color:#e5e7eb;
+      padding:6px 8px;
+      border-radius:12px;
+    }
+    .legend-dot{
+      width:14px; height:14px;
+      border-radius:4px;
+      flex:0 0 14px;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.18);
+      background: #fff;
+    }
+
+    @media (max-width: 900px){
+      .panel{
+        width:min(360px, calc(100% - 24px));
+        right:12px; top:12px;
+      }
+      .legendbar{
+        width:min(320px, calc(100% - 24px));
+        left:12px; bottom:12px;
+      }
+      .hud{
+        max-width: calc(100% - 24px);
+        left:12px; top:12px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="board-viewport" id="viewport">
+    <div class="hud">
+      <span>Arrastra fondo = mover</span>
+      <span class="sep"></span>
+      <span>Rueda = zoom</span>
+      <span class="sep"></span>
+      <button class="btn" id="resetBtn">Reset</button>
+      <button class="btn" id="fitBtn">Centrar</button>
+      <input id="search" type="search" placeholder="Buscar rol…" />
+    </div>
+
+    <div class="world" id="world">
+      <div class="canvas" id="canvas">
+        <svg class="lines" id="lines" width="3600" height="2600"></svg>
+      </div>
+    </div>
+
+    <aside class="panel" id="panel">
+      <h2 id="panelTitle"></h2>
+      <p id="panelDesc"></p>
+      <div class="imgbox" id="panelImg">(Aquí aparecerá la imagen si agregas una URL)</div>
+    </aside>
+
+    <div class="legendbar" id="legendbar">
+      <div class="head" id="legendToggle">
+        <div class="title">DEPARTAMENTOS</div>
+        <div class="chev">▾</div>
+      </div>
+      <div class="body">
+        <div class="legend-list" id="legendList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ===== Colors / Legend =====
+  const departmentColors = {
+    "Producción": "#ff7b7b",
+    "Dirección": "#63d1d9",
+    "Operativa": "#53b7e8",
+    "Locaciones": "#f4cc3c",
+    "Casting": "#7c6cf4",
+    "Fotografía": "#a8a4ff",
+    "Iluminación": "#f47db6",
+    "Arte": "#f08b6a",
+    "Sonido": "#2dd4bf",
+    "Vestuario": "#ec4899",
+    "Postproducción": "#2f8df3"
+  };
+
+  const legendItems = [
+    "Producción","Dirección","Operativa","Locaciones","Casting",
+    "Fotografía","Iluminación","Arte","Sonido","Vestuario","Postproducción"
+  ];
+
+  // ===== Roles (49) =====
+  const roles = [
+  { id:"r01", n:1,  name:"Productor", desc:"Supervisa el financiamiento, la organización, el desarrollo y la explotación general del proyecto audiovisual.", image:"https://i0.wp.com/www.conlosojosabiertos.com/wp-content/uploads/2018/05/gettyimages-940179808.jpg?fit=4200%2C2795&ssl=1", dept:"Producción" },
+  { id:"r02", n:2,  name:"Productor Ejecutivo", desc:"Administra el proyecto específico y equilibra el presupuesto, las necesidades creativas y la producción.", image:"https://www.thecoreschool.com/wp-content/uploads/2025/11/El-papel-del-Productor-ejecutivo-QueCC81-hace-y-cuaCC81nto-cobra.jpg", dept:"Producción" },
+  { id:"r03", n:3,  name:"Coproductor", desc:"Comparte responsabilidades, decisiones y derechos dentro de la producción de la obra.", image:"https://s.studiobinder.com/wp-content/uploads/2017/11/What-Does-a-Co-Producer-Do-StudioBinder-2500x1406.jpg.webp", dept:"Producción" },
+  { id:"r04", n:4,  name:"Productor Asociado", desc:"Colabora en el desarrollo o inversión del proyecto con una participación más limitada en la ejecución.", image:"https://35mm.es/wp-content/uploads/2022/03/productor-asociado.jpg.webp", dept:"Producción" },
+  { id:"r05", n:5,  name:"Productor en Línea", desc:"Coordina la producción práctica del rodaje, especialmente cuando se trabaja en otra localidad.", image:"https://s.studiobinder.com/wp-content/uploads/2024/12/What-Does-a-Line-Producer-Do-StudioBinder-scaled.jpg.webp", dept:"Producción" },
+
+  { id:"r06", n:6,  name:"Director", desc:"Dirige la visión creativa, narrativa y estética de la película.", image:"https://bunny-wp-pullzone-tsw4mytydl.b-cdn.net/wp-content/uploads/2025/02/pexels-ron-lach-8088374-scaled.webp", dept:"Dirección" },
+  { id:"r07", n:7,  name:"1er Asistente de Dirección", desc:"Coordina el rodaje, organiza horarios y comunica instrucciones al equipo de trabajo.", image:"https://milyunahistorias.com/wp-content/uploads/2023/02/ayudante-prod1-1024x749.jpg", dept:"Dirección" },
+  { id:"r08", n:8,  name:"2do Asistente de Dirección", desc:"Apoya la organización del rodaje y prepara las hojas de llamado del equipo.", image:"https://35mm.es/wp-content/uploads/2022/11/asistente-camaras-funciones.jpg.webp", dept:"Dirección" },
+  { id:"r09", n:9,  name:"Continuista", desc:"Controla la continuidad de escenas, vestuario, posiciones y cambios de guion durante el rodaje.", image:"https://ecu.edu.uy/wp-content/uploads/2022/04/Curso-Continuidad_1.jpg", dept:"Dirección" },
+
+  { id:"r10", n:10, name:"Gerente de Producción", desc:"Coordina la logística del rodaje, incluyendo personal, recursos, materiales y funcionamiento del set.", image:"https://s3.cine3.com/2020/06/365.jpg", dept:"Operativa" },
+  { id:"r11", n:11, name:"Contador de Producción", desc:"Administra el presupuesto, los pagos y la nómina del equipo de producción.", image:"https://static.wixstatic.com/media/aef826_48ceb93f181045079a1e2559fbbd7363~mv2.jpg/v1/fill/w_492,h_492,al_c,q_80,usm_0.66_1.00_0.01,enc_avif,quality_auto/aef826_48ceb93f181045079a1e2559fbbd7363~mv2.jpg", dept:"Operativa" },
+  { id:"r12", n:12, name:"Coordinador de Producción", desc:"Gestiona contratos, permisos, hospedaje y documentación general del proyecto.", image:"https://www.unir.net/wp-content/uploads/2024/06/Como-ser-director-de-cine2.jpg", dept:"Operativa" },
+  { id:"r13", n:13, name:"Asistente de Producción", desc:"Apoya las tareas logísticas y mantiene el orden operativo durante la filmación.", image:"https://www.nosequeestudiar.net/site/assets/files/1836139/asistente-de-produccion-de-television_hr.jpg", dept:"Operativa" },
+
+  { id:"r14", n:14, name:"Gerente de Locaciones", desc:"Gestiona permisos, contratos y administración de los lugares de filmación.", image:"https://historiadelcine.es/wp-content/uploads/2021/12/scouting-locaciones.jpg", dept:"Locaciones" },
+  { id:"r15", n:15, name:"Asistente de Locaciones", desc:"Busca, identifica y propone lugares adecuados para realizar la filmación.", image:"https://historiadelcine.es/wp-content/uploads/2021/08/asistente-direccion-rodaje.jpg", dept:"Locaciones" },
+  { id:"r16", n:16, name:"Coordinador de Transporte", desc:"Organiza vehículos y traslados para el personal, el talento y el equipo técnico.", image:"https://img.freepik.com/foto-gratis/vista-frontal-hombre-sujetando-portapapeles_23-2149426495.jpg?semt=ais_rp_progressive&w=740&q=80", dept:"Locaciones" },
+  { id:"r17", n:17, name:"Catering", desc:"Proporciona alimentos y bebidas al equipo durante la jornada de rodaje.", image:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQKFK_H6a55tJHdqQeqUrnRVwTybm5cIplp7A&s", dept:"Locaciones" },
+
+  { id:"r18", n:18, name:"Director de Casting", desc:"Selecciona a los actores adecuados para cada personaje de la producción.", image:"https://milyunahistorias.com/wp-content/uploads/2023/02/casting-actores-300x182.jpg", dept:"Casting" },
+  { id:"r19", n:19, name:"Actores", desc:"Interpretan los personajes y ejecutan las acciones requeridas por la historia.", image:"https://www.clarin.com/2020/08/04/QselN4YCE_360x240__1.jpg", dept:"Casting" },
+  { id:"r20", n:20, name:"Stand-In", desc:"Sustituye temporalmente a los actores para preparar iluminación, encuadre y cámara.", image:"https://media.meer.com/attachments/94450ec881d20ef1e1a8017926dc9758263f21c4/store/fill/930/523/bcb47961c5993132c4e12a2832d2ed74141687c747736852394d1edb9d7e/Los-dobles-como-este-de-Johny-Deep-realizan-un-trabajo-sacrificado-que-no-siempre-se-valora.jpg", dept:"Casting" },
+  { id:"r21", n:21, name:"Extras", desc:"Participan en las escenas para ambientar y dar credibilidad al entorno narrativo.", image:"https://enfilme.com/img/content/6135f08d436a4d5fd83dd6a62b3787b42_675_489.png", dept:"Casting" },
+  { id:"r22", n:22, name:"Coordinador de Dobles", desc:"Organiza y supervisa las escenas de riesgo con especialistas.", image:"https://www.esaem.com/wp-content/uploads/2024/10/Figurantes_rodaje_Lobo_ESAEM1-1-1024x768.webp", dept:"Casting" },
+  { id:"r23", n:23, name:"Dobles de Acción", desc:"Realizan acrobacias o escenas peligrosas en sustitución de los actores principales.", image:"https://hips.hearstapps.com/hmg-prod/images/chris-hemsworth-doble-1550158760.jpg?crop=1xw:0.7124762507916402xh;center,top&resize=1200:*", dept:"Casting" },
+
+  { id:"r24", n:24, name:"Director de Fotografía", desc:"Define la iluminación, el encuadre y el estilo visual de la película.", image:"https://www.esneca.lat/wp-content/uploads/direccion-de-cine.jpg", dept:"Fotografía" },
+  { id:"r25", n:25, name:"Operador de Cámara", desc:"Manipula la cámara y ejecuta los movimientos y encuadres planificados.", image:"https://cdn.euroinnova.edu.es/img/subidasEditor/dise%C3%B1o%20sin%20t%C3%ADtulo%20-%202022-01-12t154423-1642069977.301", dept:"Fotografía" },
+  { id:"r26", n:26, name:"1er AC (Foquista)", desc:"Controla el enfoque de la cámara durante las tomas.", image:"https://www.camaleonrental.com/img/cms/ALEXA-PRUEBA.jpg", dept:"Fotografía" },
+  { id:"r27", n:27, name:"2do AC", desc:"Gestiona accesorios de cámara y registra la información técnica de las tomas.", image:"https://static.mercadonegro.pe/wp-content/uploads/2017/04/22202511/Fuente.-Panoramaaudiovisual.jpg", dept:"Fotografía" },
+  { id:"r28", n:28, name:"Data Manager", desc:"Respalda, organiza y administra el material grabado en formato digital.", image:"https://www.camaleonrental.com/img/cms/data-wrangler.jpg", dept:"Fotografía" },
+
+  { id:"r29", n:29, name:"Gaffer", desc:"Coordina el diseño y la ejecución del plan de iluminación del rodaje.", image:"https://efd-studios.com/co/wp-content/uploads/sites/3/fly-images/3247/gaffer-tecnico-iluminacion-1440x1184-c.jpg", dept:"Iluminación" },
+  { id:"r30", n:30, name:"Jefe Eléctrico (Best Boy)", desc:"Asiste al gaffer en el control y operación del equipo de iluminación.", image:"https://www.camaleonrental.com/img/cms/alquiler_iluminacion_arri_fresnel_junior_1000_4.jpg", dept:"Iluminación" },
+  { id:"r31", n:31, name:"Eléctricos", desc:"Instalan, conectan y manejan el equipo de iluminación en el set.", image:"https://llumm.com/wp-content/uploads/2025/10/Electrico-produccion-1024x1024.webp", dept:"Iluminación" },
+
+  { id:"r32", n:32, name:"Diseñador de Producción", desc:"Define la estética visual y el estilo artístico general de la película.", image:"https://static.wixstatic.com/media/c2d311_f8d82fc64bc6406291988de60e084545~mv2.webp/v1/fill/w_980,h_551,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/c2d311_f8d82fc64bc6406291988de60e084545~mv2.webp", dept:"Arte" },
+  { id:"r33", n:33, name:"Coordinador de Arte", desc:"Administra el presupuesto y la logística del departamento de arte.", image:"https://www.campustraining.es/wp-content/uploads/2023/05/ayudante-produccion-cine.jpg", dept:"Arte" },
+  { id:"r34", n:34, name:"Escenógrafo", desc:"Diseña y construye los escenarios necesarios para el set de filmación.", image:"https://maquetasarquitectonicas.es/wp-content/uploads/2022/02/Maquetas-en-peliculas.jpg", dept:"Arte" },
+  { id:"r35", n:35, name:"Decorador", desc:"Selecciona y organiza muebles, objetos y elementos visuales dentro de la escena.", image:"https://decoracionvintage.es/wp-content/uploads/2020/07/blog-decoracion-vintage-estilos-decoracion-en-cine-1.jpg", dept:"Arte" },
+  { id:"r36", n:36, name:"Utilero", desc:"Controla y suministra los objetos que usan los actores durante la filmación.", image:"https://i.ytimg.com/vi/pp8m3vfPvCI/hq720.jpg?sqp=-oaymwEhCK4FEIIDSFryq4qpAxMIARUAAAAAGAElAADIQj0AgKJD&rs=AOn4CLBImsP2nF60U59113ssjGLhTb9Q0A", dept:"Arte" },
+
+  { id:"r37", n:37, name:"Ingeniero de Sonido", desc:"Graba el sonido directo y supervisa la captura de audio durante el rodaje.", image:"https://images.ecestaticos.com/y_i-tv4tzaZ7nAL9jbvB8RVYLlA=/98x0:871x545/992x700/filters:fill(white):format(jpg)/f.elconfidencial.com%2Foriginal%2F0f0%2F9f4%2Fe0f%2F0f09f4e0f6420edee0215062a3c3e828.jpg", dept:"Sonido" },
+  { id:"r38", n:38, name:"Microfonista / Operador de Boom", desc:"Maneja los micrófonos y captura el audio en el set de grabación.", image:"https://thumbs.dreamstime.com/b/hombre-del-micr%C3%B3fono-49848063.jpg", dept:"Sonido" },
+
+  { id:"r39", n:39, name:"Diseñador de Vestuario", desc:"Diseña y selecciona el vestuario de los personajes de la producción.", image:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTOl-BJ9Y0RnGZGV7M4cY322VuzrasFSpbE7g&s", dept:"Vestuario" },
+  { id:"r40", n:40, name:"Coordinador de Vestuario", desc:"Gestiona la logística, organización y control del vestuario.", image:"https://www.esdesignbarcelona.com/sites/esd.com/files/inline-images/En%20que%CC%81%20consiste%20el%20disen%CC%83o%20de%20vestuario%20en%20cine-3.jpg", dept:"Vestuario" },
+  { id:"r41", n:41, name:"Jefe de Vestuario", desc:"Viste a los actores y controla la continuidad del vestuario entre escenas.", image:"https://cypes.grupoeurohispana.com/img/profesion/980/recurso-principal-236124128.jpg", dept:"Vestuario" },
+  { id:"r42", n:42, name:"Jefe de Maquillaje", desc:"Diseña y supervisa el maquillaje de los personajes.", image:"https://www.blog.cazcarra.com/wp-content/uploads/2017/11/envejecimiento-y-sombras-1.jpg", dept:"Vestuario" },
+  { id:"r43", n:43, name:"Jefe de Peinado", desc:"Diseña y supervisa los peinados de los actores y personajes.", image:"https://auladepeluqueria.com/wp-content/uploads/2022/03/93-1024x576.jpg", dept:"Vestuario" },
+
+  { id:"r44", n:44, name:"Gerente de Postproducción", desc:"Coordina todos los procesos de edición y finalización de la película.", image:"https://media.licdn.com/dms/image/v2/D4E12AQFFbez1BonRyQ/article-cover_image-shrink_720_1280/article-cover_image-shrink_720_1280/0/1674776882074?e=2147483647&v=beta&t=h-Ky6Ek4IEuefc4w3QzA_2Lys7ac2r4Ae2twuESobJ4", dept:"Postproducción" },
+  { id:"r45", n:45, name:"Editor", desc:"Monta las escenas para construir la narrativa final de la producción.", image:"https://media.istockphoto.com/id/1356585971/es/foto/tipo-irreconocible-editando-video-de-astronauta.jpg?s=612x612&w=0&k=20&c=JjqdKfn667BOvKc8dIT2GDKqbomv2aCgpR5kU8Moxw4=", dept:"Postproducción" },
+  { id:"r46", n:46, name:"Diseñador de Sonido", desc:"Crea el diseño sonoro y el ambiente auditivo de la película.", image:"https://holawave.store/cdn/shop/articles/ben-e1513541106503_1024x1024.jpg?v=1634692596", dept:"Postproducción" },
+  { id:"r47", n:47, name:"Productor Musical", desc:"Selecciona o produce la música que acompaña al proyecto audiovisual.", image:"https://www.dakotapulse.com/wp-content/uploads/2020/03/Productores-musicales.jpg", dept:"Postproducción" },
+  { id:"r48", n:48, name:"Colorista", desc:"Ajusta color, contraste y estilo visual final de la imagen.", image:"https://35mm.es/wp-content/uploads/2025/04/como-ser-colorista-audiovisual.jpg.webp", dept:"Postproducción" },
+  { id:"r49", n:49, name:"Supervisor VFX", desc:"Coordina la creación y aplicación de efectos visuales digitales.", image:"", dept:"Postproducción" }
+];
+
+  // ===== Layout “como antes” pero con MÁS espacio =====
+  // (Secciones distribuidas, sin amontonarse)
+  const sections = [
+    { title:"Producción", from:1,  to:5,  x:180,  y:120,  cols:3 },
+    { title:"Dirección", from:6,  to:9,  x:180,  y:500,  cols:2 },
+    { title:"Operativa", from:10, to:13, x:1120, y:500,  cols:2 },
+    { title:"Locaciones", from:14, to:17, x:180,  y:900,  cols:2 },
+    { title:"Casting", from:18, to:23, x:1120, y:900,  cols:3 },
+    { title:"Fotografía", from:24, to:28, x:180,  y:1320, cols:3 },
+    { title:"Iluminación", from:29, to:31, x:1320, y:1320, cols:2 },
+    { title:"Arte", from:32, to:36, x:2100, y:1320, cols:3 },
+    { title:"Sonido", from:37, to:38, x:180,  y:1880, cols:2 },
+    { title:"Vestuario", from:39, to:43, x:1120, y:1880, cols:3 },
+    { title:"Postproducción", from:44, to:49, x:2100, y:1880, cols:3 }
+  ];
+
+  // ===== Links (igual) =====
+  const links = [];
+  function idFor(n){ return "r" + String(n).padStart(2,"0"); }
+  for(let i=1;i<5;i++) links.push([idFor(i), idFor(i+1)]);
+  links.push([idFor(2), idFor(6)]);
+  links.push([idFor(6), idFor(7)], [idFor(7), idFor(8)], [idFor(8), idFor(9)]);
+  links.push([idFor(2), idFor(10)], [idFor(10), idFor(12)], [idFor(10), idFor(11)], [idFor(10), idFor(13)]);
+  links.push([idFor(10), idFor(14)], [idFor(14), idFor(15)], [idFor(10), idFor(16)], [idFor(10), idFor(17)]);
+  links.push([idFor(6), idFor(18)], [idFor(18), idFor(19)], [idFor(6), idFor(20)], [idFor(6), idFor(21)], [idFor(6), idFor(22)], [idFor(22), idFor(23)]);
+  links.push([idFor(6), idFor(24)], [idFor(24), idFor(25)], [idFor(25), idFor(26)], [idFor(26), idFor(27)], [idFor(27), idFor(28)]);
+  links.push([idFor(24), idFor(29)], [idFor(29), idFor(30)], [idFor(30), idFor(31)]);
+  links.push([idFor(6), idFor(32)], [idFor(32), idFor(33)], [idFor(33), idFor(34)], [idFor(34), idFor(35)], [idFor(35), idFor(36)]);
+  links.push([idFor(6), idFor(37)], [idFor(37), idFor(38)]);
+  links.push([idFor(32), idFor(39)], [idFor(39), idFor(40)], [idFor(40), idFor(41)], [idFor(32), idFor(42)], [idFor(42), idFor(43)]);
+  links.push([idFor(2), idFor(44)], [idFor(44), idFor(45)], [idFor(44), idFor(46)], [idFor(44), idFor(47)], [idFor(44), idFor(48)], [idFor(44), idFor(49)]);
+
+  // ===== DOM =====
+  const viewport = document.getElementById("viewport");
+  const world = document.getElementById("world");
+  const canvas = document.getElementById("canvas");
+  const svg = document.getElementById("lines");
+  const resetBtn = document.getElementById("resetBtn");
+  const fitBtn = document.getElementById("fitBtn");
+  const search = document.getElementById("search");
+
+  const panel = document.getElementById("panel");
+  const panelTitle = document.getElementById("panelTitle");
+  const panelDesc = document.getElementById("panelDesc");
+  const panelImg = document.getElementById("panelImg");
+
+  const legendbar = document.getElementById("legendbar");
+  const legendToggle = document.getElementById("legendToggle");
+  const legendList = document.getElementById("legendList");
+
+  const cardById = new Map();
+
+  function renderLegend(){
+    legendList.innerHTML = "";
+    legendItems.forEach(name => {
+      const item = document.createElement("div");
+      item.className = "legend-item";
+      item.innerHTML = `
+        <span class="legend-dot" style="background:${departmentColors[name]}"></span>
+        <span>${name}</span>
+      `;
+      legendList.appendChild(item);
+    });
+  }
+  legendToggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    legendbar.classList.toggle("open");
+  });
+
+  // ===== Layout (más separación y anti-overlap ligero) =====
+  function layout(){
+    const gapX = 360;    // MÁS espacio horizontal
+    const gapY = 260;    // MÁS espacio vertical
+    const jitterX = 10;
+    const jitterY = 10;
+
+    const map = new Map(roles.map(r => [r.n, r]));
+
+    sections.forEach(sec => {
+      let idx = 0;
+      for(let n = sec.from; n <= sec.to; n++){
+        const role = map.get(n);
+        if(!role) continue;
+
+        const cols = sec.cols || 3;
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+
+        role.baseX = sec.x + col * gapX + (Math.random()*jitterX - jitterX/2);
+        role.baseY = sec.y + row * gapY + (Math.random()*jitterY - jitterY/2);
+        role.x = role.baseX;
+        role.y = role.baseY;
+        role.rot = Math.random()*4 - 2;
+        role.limit = 120;
+
+        idx++;
+      }
+    });
+
+    // Anti-overlap simple: si alguna se encimó por azar, empujar un poco
+    const W = 230, H = 110; // aproximación
+    for(let pass=0; pass<3; pass++){
+      for(let i=0;i<roles.length;i++){
+        for(let j=i+1;j<roles.length;j++){
+          const a = roles[i], b = roles[j];
+          const ax1=a.x, ay1=a.y, ax2=a.x+W, ay2=a.y+H;
+          const bx1=b.x, by1=b.y, bx2=b.x+W, by2=b.y+H;
+
+          const overlap = !(ax2 < bx1 || ax1 > bx2 || ay2 < by1 || ay1 > by2);
+          if(overlap){
+            // empuja b ligeramente
+            b.x += 26;
+            b.y += 18;
+          }
+        }
+      }
+    }
+  }
+
+  function createCard(role){
+    const el = document.createElement("div");
+    el.className = "card";
+    el.dataset.id = role.id;
+    el.style.left = role.x + "px";
+    el.style.top = role.y + "px";
+    el.style.setProperty("--rot", (role.rot || 0) + "deg");
+    el.style.setProperty("--pinColor", departmentColors[role.dept] || "#c0262d");
+
+    el.innerHTML = `
+      <div class="pin"></div>
+      <p class="title">${role.n}. ${role.name}</p>
+      <div class="meta">${role.dept}</div>
+    `;
+
+    canvas.appendChild(el);
+    cardById.set(role.id, el);
+
+    // arrastrar tarjeta con límites
+    let draggingCard=false, moved=false;
+    let startMouseX=0, startMouseY=0, startX=0, startY=0;
+
+    el.addEventListener("mousedown", (e) => {
+      draggingCard = true;
+      moved = false;
+      startMouseX = e.clientX;
+      startMouseY = e.clientY;
+      startX = role.x;
+      startY = role.y;
+      el.classList.add("dragging");
+      e.stopPropagation();
+      e.preventDefault();
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if(!draggingCard) return;
+
+      const dx = (e.clientX - startMouseX) / scale;
+      const dy = (e.clientY - startMouseY) / scale;
+
+      const minX = role.baseX - role.limit;
+      const maxX = role.baseX + role.limit;
+      const minY = role.baseY - role.limit;
+      const maxY = role.baseY + role.limit;
+
+      role.x = Math.max(minX, Math.min(maxX, startX + dx));
+      role.y = Math.max(minY, Math.min(maxY, startY + dy));
+
+      el.style.left = role.x + "px";
+      el.style.top = role.y + "px";
+
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      drawLinks();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if(!draggingCard) return;
+      draggingCard = false;
+      el.classList.remove("dragging");
+    });
+
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if(moved) return;
+      selectRole(role.id);
+    });
+  }
+
+  function cardCenter(el){
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    return { x: el.offsetLeft + w/2, y: el.offsetTop + h/2 };
+  }
+
+  function drawLinks(){
+    svg.innerHTML = "";
+    links.forEach(([a,b]) => {
+      const elA = cardById.get(a);
+      const elB = cardById.get(b);
+      if(!elA || !elB) return;
+
+      const p1 = cardCenter(elA);
+      const p2 = cardCenter(elB);
+
+      const curve = document.createElementNS("http://www.w3.org/2000/svg","path");
+      const midX = (p1.x + p2.x) / 2;
+      const d = `M ${p1.x} ${p1.y} C ${midX} ${p1.y}, ${midX} ${p2.y}, ${p2.x} ${p2.y}`;
+      curve.setAttribute("d", d);
+      curve.setAttribute("stroke", getComputedStyle(document.documentElement).getPropertyValue("--string").trim());
+      curve.setAttribute("stroke-width", "3");
+      curve.setAttribute("fill", "none");
+      curve.setAttribute("stroke-linecap","round");
+      curve.setAttribute("opacity","0.95");
+
+      svg.appendChild(curve);
+    });
+  }
+
+  function selectRole(id){
+    document.querySelectorAll(".card").forEach(c => c.classList.remove("active"));
+    const el = cardById.get(id);
+    if(el) el.classList.add("active");
+
+    const role = roles.find(r => r.id === id);
+    if(!role) return;
+
+    panelTitle.textContent = `${role.n}. ${role.name}`;
+    panelDesc.textContent = role.desc;
+
+    panelImg.innerHTML = "";
+    if(role.image && role.image.trim()){
+      const img = document.createElement("img");
+      img.src = role.image;
+      img.alt = role.name;
+      panelImg.appendChild(img);
+    } else {
+      panelImg.textContent = "(Aquí aparecerá la imagen si agregas una URL en role.image)";
+    }
+
+    panel.classList.add("show");
+  }
+
+  function hidePanel(){
+    panel.classList.remove("show");
+    document.querySelectorAll(".card").forEach(c => c.classList.remove("active"));
+  }
+
+  // Build
+  layout();
+  renderLegend();
+  roles.forEach(createCard);
+  requestAnimationFrame(drawLinks);
+  window.addEventListener("resize", () => requestAnimationFrame(drawLinks));
+
+  // click fondo = cerrar panel
+  viewport.addEventListener("click", (e) => {
+    if (
+      e.target.closest(".card") ||
+      e.target.closest(".panel") ||
+      e.target.closest(".hud") ||
+      e.target.closest(".legendbar")
+    ) return;
+    hidePanel();
+    document.querySelectorAll(".card").forEach(c => c.style.opacity = "1");
+  });
+
+  // Search
+  function focusCard(id){
+    const el = cardById.get(id);
+    if(!el) return;
+    const cx = el.offsetLeft + el.offsetWidth/2;
+    const cy = el.offsetTop + el.offsetHeight/2;
+    const vw = viewport.clientWidth;
+    const vh = viewport.clientHeight;
+    panX = vw/2 - cx * scale;
+    panY = vh/2 - cy * scale;
+    applyTransform();
+    selectRole(id);
+  }
+
+  search.addEventListener("input", () => {
+    const term = search.value.trim().toLowerCase();
+    document.querySelectorAll(".card").forEach(c => c.style.opacity = "1");
+    if(!term) return;
+
+    document.querySelectorAll(".card").forEach(c => {
+      const role = roles.find(r => r.id === c.dataset.id);
+      const match = role && role.name.toLowerCase().includes(term);
+      c.style.opacity = match ? "1" : "0.25";
+    });
+  });
+
+  search.addEventListener("keydown", (e) => {
+    if(e.key !== "Enter") return;
+    const term = search.value.trim().toLowerCase();
+    if(!term) return;
+    const found = roles.find(r => r.name.toLowerCase().includes(term));
+    if(found) focusCard(found.id);
+  });
+
+  // Pan + Zoom
+  let panX = -140, panY = -100, scale = 0.82;
+  const minScale = 0.45, maxScale = 1.7;
+
+  function clampPan(){
+    const vw = viewport.clientWidth;
+    const vh = viewport.clientHeight;
+    const cw = 3600 * scale;
+    const ch = 2600 * scale;
+    const margin = 180;
+    const minX = vw - cw - margin;
+    const maxX = margin;
+    const minY = vh - ch - margin;
+    const maxY = margin;
+    panX = Math.max(minX, Math.min(maxX, panX));
+    panY = Math.max(minY, Math.min(maxY, panY));
+  }
+
+  function applyTransform(){
+    clampPan();
+    world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  }
+  applyTransform();
+
+  let draggingWorld=false, lastX=0, lastY=0;
+  viewport.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".card") || e.target.closest(".panel") || e.target.closest(".hud") || e.target.closest(".legendbar")) return;
+    draggingWorld = true;
+    lastX = e.clientX; lastY = e.clientY;
+    e.preventDefault();
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if(!draggingWorld) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    panX += dx; panY += dy;
+    applyTransform();
+  });
+
+  window.addEventListener("mouseup", () => { draggingWorld = false; });
+
+  viewport.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = viewport.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    const prevScale = scale;
+    const delta = -Math.sign(e.deltaY) * 0.08;
+    scale = Math.max(minScale, Math.min(maxScale, scale + delta));
+    const wx = (mouseX - panX) / prevScale;
+    const wy = (mouseY - panY) / prevScale;
+    panX = mouseX - wx * scale;
+    panY = mouseY - wy * scale;
+    applyTransform();
+  }, { passive:false });
+
+  // Buttons
+  resetBtn.addEventListener("click", () => {
+    // Re-layout para re-separar y quitar cualquier ajuste raro
+    canvas.innerHTML = `<svg class="lines" id="lines" width="3600" height="2600"></svg>`;
+    const newSvg = document.getElementById("lines");
+    // rebind svg reference
+    svg.replaceWith(newSvg);
+    // (más simple: recarga)
+    location.reload();
+  });
+
+  fitBtn.addEventListener("click", () => {
+    const vw = viewport.clientWidth;
+    const vh = viewport.clientHeight;
+    scale = Math.max(minScale, Math.min(0.78, Math.min(vw/3600, vh/2600)));
+    panX = (vw - 3600*scale)/2;
+    panY = (vh - 2600*scale)/2;
+    applyTransform();
+  });
+</script>
+</body>
+</html>
